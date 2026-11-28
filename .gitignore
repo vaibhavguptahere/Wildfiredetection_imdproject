@@ -1,21 +1,22 @@
-# =============================================================================
-# .gitignore — Never commit these to Git
-# =============================================================================
-
-# Secret API keys — NEVER commit this
 .env
-
-# Python cache
+.venv/
+venv/
 __pycache__/
-*.py[cod]
-*.pyo
-
-# Data & model files (too large for Git)
-data/
-outputs/
-logs/
-models/
-
-# OS files
+*.pyc
+*.h5
+*.keras
+*.npy
+*.npz
+*.tif
 .DS_Store
-Thumbs.db
+
+# Preserve directories with .gitkeep
+data/raw/*
+!data/raw/.gitkeep
+data/patches/*
+!data/patches/.gitkeep
+outputs/*
+!outputs/.gitkeep
+models/*
+!models/.gitkeep
+!models/class_names.json

@@ -1,463 +1,302 @@
-# 🔥 Uttarakhand Wildfire Detection System
+# 🔥 Uttarakhand Wildfire Detection Using Satellite Images & Machine Learning
 
-AI-Powered Real-Time Wildfire Detection using Satellite Imagery, Machine Learning, and Multi-Source Data Fusion
+**Transitioning from 1D Tabular Feature Tables to Multi-Spectral Image Deep Learning**
 
-## 🎯 Project Overview
-
-This system detects wildfires in Uttarakhand, India using satellite imagery from multiple sources combined with weather data and machine learning. The project validates a novel fire detection index (NDFI) and achieves >90% accuracy in classifying pixels as fire, smoke, cloud, or clear.
-
-### Key Features
-
-- **80+ spectral, thermal, and weather features** extracted from satellite data
-- **Novel NDFI index**: `(SWIR2 - Red) / (SWIR2 + Red)`
-- **4 ML models**: Random Forest, XGBoost, SVM, CNN
-- **Multi-source data fusion**: Landsat-8, Sentinel-2, MODIS, VIIRS, ERA5
-- **Real-time web dashboard** with interactive map visualization
-- **Uttarakhand-specific**: Calibrated for Himalayan pine forests and terrain
+[![Python 3.10 | 3.11](https://img.shields.io/badge/Python-3.10%20%7C%203.11-blue.svg)](https://www.python.org/)
+[![TensorFlow 2.15+](https://img.shields.io/badge/TensorFlow-2.15%2B-orange.svg)](https://tensorflow.org)
+[![Earth Engine](https://img.shields.io/badge/Google%20Earth%20Engine-API-green.svg)](https://earthengine.google.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
 
-## 📁 Project Structure
+### 👥 Project Team
+* **Giriraj Mantri** — `S24CSEU0776`
+* **Vaibhav Gupta** — `S24CSEU1252`
+* **Durgesh Gorana** — `S24CSEU1254`
+* **Aditya Singh** — `S24CSEU1255`  
+*Department of Computer Science and Engineering*
+
+---
+
+## 📌 Abstract & Problem Background
+
+Forest fires represent a recurrent ecological crisis across the Himalayan landscapes of Uttarakhand. The predominance of **Chir Pine (*Pinus roxburghii*)** across mid-altitude slopes creates extreme vulnerability: shedding thick carpets of highly combustible, resin-rich dry needles during the dry pre-monsoon season from **March to June**. When ignited, fires propagate rapidly uphill along steep mountain ravines, threatening biodiversity, fragile timber canopies, and rural settlements across the **Garhwal** and **Kumaon** divisions.
+
+Early automated wildfire detection systems relied on flat 1D tabular records and CSV files containing isolated point readings and hand-crafted meteorological indicators. However, tabular data completely discards spatial geometry, neighborhood relations, and visual smoke morphology.
+
+This project transitions the detection framework from traditional tabular learning to an **end-to-end multi-spectral image deep learning paradigm** using 13-channel satellite observation cubes from Sentinel-2, combined with NASA FIRMS active fire hotspots. The system identifies four essential surface classes: **Clear**, **Smoke**, **Cloud**, and **Fire**, incorporates **U-Net pixel-level burn scar segmentation**, evaluates regional generalization on the **Terai plains geographic holdout**, and provides **Explainable AI (Grad-CAM)** heatmaps to support operational firefighting dispatch.
+
+---
+
+## 🧠 Theoretical & Architectural Rationale
+
+### 1. Why Intelligent Models in Sensitive Disaster Applications?
+- **High Cost of Classification Errors:** A false negative allows an uncontained blaze to consume hundreds of hectares of mountain canopy, while false positives cause alert fatigue and waste emergency mobilization in steep ravines.
+- **Extreme Class Imbalance:** Active fire accounts for $<1\%$ of regional satellite pixels. Benign clouds, bare rock, and dry river sand mimic fire signatures if an algorithm lacks spatial reasoning.
+- **Pervasive Edge & Drone Surveillance:** Edge watchtowers and autonomous UAVs require direct scene understanding without reliance on manual, brittle feature extraction pipelines.
+
+### 2. Why Not CSV Files? (1D Tabular vs. 2D/3D Multi-Spectral Cubes)
+| Traditional 1D CSV / Tabular Approach | 2D/3D Multi-Spectral Image Deep Learning |
+| :--- | :--- |
+| **Destroys 2D Topography:** Flattens spatial coordinates into disconnected rows; pixel $i$ has no connection to neighbor $i+1$. | **Preserves Physical Continuity:** Height $\times$ Width retains spatial adjacency of burning trees, advancing flame fronts, and ash. |
+| **Blind to Visual Morphology:** Cloud and smoke pixels often share identical single-point spectral values; tabular models fail. | **Learns Shape & Texture:** Distinctly separates puffy clouds with cast shadows from semi-transparent drifting smoke plumes. |
+| **Rigid Manual Feature Engineering:** Relies strictly on hand-engineered threshold rules. | **Automated Hierarchical Discovery:** Convolutional kernels automatically discover spatial edges, gradients, and plume expansion. |
+| **No Boundary Segmentation:** Only produces isolated point labels; cannot delineate fire perimeters. | **Pixel-Level Burn Perimeter:** Enables U-Net segmentation for exact burn scar acreage calculations. |
+
+### 3. Why CNN Over Traditional ANN?
+Feeding a satellite image patch of size $128 \times 128$ with $10$ spectral channels into an Artificial Neural Network (Multi-Layer Perceptron) causes catastrophic failure:
+1. **Destruction of 2D Topography:** Flattening produces a 1D vector of $128 \times 128 \times 10 = 163,840$ values, disconnecting vertically and diagonally adjacent pixels.
+2. **Explosion of Learnable Parameters:** Connecting $163,840$ inputs to a modest hidden layer of $512$ neurons requires $163,840 \times 512 \approx 83.88\text{ million}$ weights in the first layer alone, causing GPU memory exhaustion and severe overfitting.
+3. **Lack of Translation Invariance:** If an active fire appears in the top-left corner during training, an ANN cannot recognize that same fire in the bottom-right corner during testing.
+
+**CNN Solutions:**
+- **Local Receptive Fields ($3 \times 3$ sliding filters):** Preserves spatial topology.
+- **Parameter Sharing (Weight Sharing):** Dramatically reduces trainable parameters.
+- **Translation Invariance:** Features are detected anywhere across the satellite frame.
+
+---
+
+## 🛰️ Satellite Data & Multi-Source Fusion
+
+The system fuses multi-source satellite streams into **$64 \times 64 \times 13$** image patches:
+
+| Source | Parameters Captured | Operational Role |
+| :--- | :--- | :--- |
+| **Sentinel-2** | 10 Narrow Bands: `B2, B3, B4, B5, B6, B7, B8, B8A, B11, B12` | Primary multi-spectral reflectance |
+| **Derived Fire Indices** | **NDFI**, **NBR**, **NDVI** | Physical fire, charcoal, and moisture stress |
+| **NASA FIRMS** | VIIRS 375 m / MODIS 1 km thermal hotspots | Ground-truth reference for label creation |
+| **MODIS (Terra/Aqua)** | Land Surface Temperature (LST) & thermal anomalies | Daily thermal context |
+| **ERA5-Land** | Wind vectors, temperature, VPD (~9 km) | Meteorological background |
+| **SRTM V3 DEM** | Elevation, slope, aspect (30 m) | Topographic terrain context |
+| **ESA WorldCover** | Land cover classes (10 m) | Chir pine / oak forest masking |
+
+### Derived Spectral Fire Indices:
+- **Normalized Difference Fire Index (NDFI):**  
+  $$\text{NDFI} = \frac{\text{SWIR2} - \text{Red}}{\text{SWIR2} + \text{Red}} = \frac{B_{12} - B_4}{B_{12} + B_4}$$
+- **Normalized Burn Ratio (NBR):**  
+  $$\text{NBR} = \frac{\text{NIR} - \text{SWIR2}}{\text{NIR} + \text{SWIR2}} = \frac{B_8 - B_{12}}{B_8 + B_{12}}$$
+- **Normalized Difference Vegetation Index (NDVI):**  
+  $$\text{NDVI} = \frac{\text{NIR} - \text{Red}}{\text{NIR} + \text{Red}} = \frac{B_8 - B_4}{B_8 + B_4}$$
+
+---
+
+## 🏔️ Geographic Study Area & Holdout Strategy
+
+- **Garhwal Division (Development Set):** Rugged high-altitude mountains, steep slopes, high solar radiation, dense Chir pine.
+- **Kumaon Division (Development Set):** Medium-to-high hills with mixed pine-oak forests; heavy historical fire activity.
+- **Terai Region (Strict Geographic Holdout):** Low-altitude flat plains with moist deciduous sal forests and agriculture.
+- **Why Geographic Holdout?** Evaluates true regional generalization. It proves the model learns authentic physical fire and smoke signatures rather than memorizing local mountain ridge lines.
+
+---
+
+## 🏗️ Deep Learning Architecture
 
 ```
-wildfire_project/
-├── config.py                      # Main configuration file
-├── module1_firms_download.py      # NASA FIRMS fire data downloader
-├── module2a_weather_download.py   # ERA5 weather data (CSV output)
-├── module2b_gee_collection.py     # Google Earth Engine satellite data
-├── module3_labeling.py            # Data labeling & train/test split
-├── module4_feature_engineering.py # Feature selection (top 60 features)
-├── module5_model_training.py      # Train 4 ML models
-├── module6_dashboard.py           # Web dashboard server
-├── requirements.txt               # Python dependencies
-├── README.md                      # This file
-├── data/                          # Data directory
-│   ├── firms/                     # FIRMS fire detections
-│   ├── weather/                   # ERA5 weather CSV files
-│   ├── gee/                       # GEE satellite samples
-│   └── processed/                 # Cleaned & split datasets
-├── models/                        # Trained models
-│   ├── random_forest.pkl
-│   ├── xgboost.pkl
-│   ├── svm.pkl
-│   ├── cnn_model.h5
-│   └── dashboard.html
-└── results/                       # Plots and reports
+Input Patch (64 x 64 x 13)
+        │
+   GaussianNoise (0.02)
+        │
+┌─── Block 1 ───────────────────────────────┐
+│ Conv2D (32, 3x3) -> BatchNorm -> ReLU     │
+│ Conv2D (32, 3x3) -> BatchNorm -> ReLU     │
+│ MaxPooling2D (2x2) -> Dropout (0.15)      │
+└───────────────────────────────────────────┘
+        │
+┌─── Block 2 ───────────────────────────────┐
+│ Conv2D (64, 3x3) -> BatchNorm -> ReLU     │
+│ Conv2D (64, 3x3) -> BatchNorm -> ReLU     │
+│ MaxPooling2D (2x2) -> Dropout (0.15)      │
+└───────────────────────────────────────────┘
+        │
+┌─── Block 3 ───────────────────────────────┐
+│ Conv2D (128, 3x3) -> BatchNorm -> ReLU    │
+│ Conv2D (128, 3x3) -> BatchNorm -> ReLU    │
+│ MaxPooling2D (2x2) -> Dropout (0.15)      │
+└───────────────────────────────────────────┘
+        │
+   GlobalAveragePooling2D
+        │
+   Dense (128, ReLU) -> Dropout (0.35)
+        │
+   Dense (4, Softmax) ──> [Clear, Smoke, Cloud, Fire]
+```
+
+### Advanced Extensions:
+1. **U-Net Pixel-Level Burn Scar Segmentation (`wildfire/unet.py`):**  
+   Encoder-decoder network with skip connections to delineate continuous flame fronts and calculate precise burn scar acreage.
+2. **Explainable AI via Grad-CAM (`wildfire/gradcam.py`):**  
+   Produces class activation heatmaps overlaying satellite RGB to verify whether activations triggered on genuine flames or non-fire artifacts (metal roofs, river sand).
+3. **Geographic Domain Adaptation (`wildfire/domain_adaptation.py`):**  
+   Freezes convolutional backbones and fine-tunes decision layers on Terai plains patches to overcome mountain-to-plains distribution shifts.
+
+---
+
+## 📂 Project Structure
+
+```
+.
+├── .env.example                     # API credentials template
+├── .gitignore                       # Git ignore configuration
+├── README.md                        # Project documentation
+├── README_LABELS.md                 # 4-class human-review labeling guide
+├── requirements.txt                 # Python dependencies
+├── dashboard.py                     # Streamlit interactive web decision support
+├── wildfire/
+│   ├── __init__.py                  # Package marker
+│   ├── config.py                    # Global paths, bands, indices, coordinates
+│   ├── create_demo_data.py          # Synthetic Sentinel-2 generator for instant testing
+│   ├── download_firms.py            # NASA FIRMS active fire downloader
+│   ├── export_sentinel.py           # Google Earth Engine multi-spectral composite exporter
+│   ├── make_patches.py              # Splits rasters into 64x64 patches and previews
+│   ├── build_dataset.py             # Normalization and Terai holdout train/val/test splits
+│   ├── model.py                     # 2D CNN multispectral classifier architecture
+│   ├── train.py                     # CNN model training with class weights and callbacks
+│   ├── evaluate.py                  # Evaluation on Terai geographic test set
+│   ├── predict_raster.py            # Raster-scale sliding-window prediction (GeoJSON)
+│   ├── unet.py                      # U-Net architecture for pixel-level burn scars
+│   ├── gradcam.py                   # Explainable AI (Grad-CAM) visual heatmap generator
+│   └── domain_adaptation.py         # Transfer learning & fine-tuning for Terai plains
+├── data/
+│   ├── raw/sentinel/                # Regional GeoTIFF composites
+│   ├── raw/firms/                   # Active fire reference CSVs
+│   └── patches/                     # 64x64 .npy multi-spectral patches and .png previews
+├── models/
+│   ├── best_model.keras             # Checkpointed optimal weights
+│   ├── normalization.npz            # Train-set channel mean & standard deviation
+│   └── class_names.json             # Four class labels
+└── outputs/
+    ├── patch_index.csv              # Extracted patch coordinates and metadata
+    ├── labels.csv                   # Labeled patch index (Clear, Smoke, Cloud, Fire)
+    ├── training_log.csv             # Epoch-by-epoch loss and accuracy metrics
+    ├── terai_confusion_matrix.csv   # Geographic holdout confusion matrix
+    ├── terai_report.json            # Evaluation metrics report
+    └── predictions.geojson          # Spatial vector boundaries with fire probabilities
 ```
 
 ---
 
-## 🚀 Quick Start
+## 🚀 Setup & Execution Guide
 
-### Prerequisites
-
-1. **Python 3.8+**
-2. **Google Earth Engine account**: https://earthengine.google.com/
-3. **NASA FIRMS API key**: https://firms.modaps.eosdis.nasa.gov/api/
-4. **Copernicus CDS account**: https://cds.climate.copernicus.eu/ (for weather data)
-
-### Installation
+### 1. Prerequisites & Environment Setup
+Requires Python 3.10 or 3.11.
 
 ```bash
-# 1. Clone or download project
-cd wildfire_project
+# Create and activate virtual environment
+python -m venv .venv
 
-# 2. Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+# Windows:
+.venv\Scripts\activate
 
-# 3. Install dependencies
+# macOS / Linux:
+source .venv/bin/activate
+
+# Install dependencies
 pip install -r requirements.txt
+```
 
-# 4. Authenticate Google Earth Engine
+### 2. Configure Credentials (For Live Satellite Ingestion)
+Copy `.env.example` to `.env` and enter your credentials:
+```bash
+FIRMS_MAP_KEY=your_nasa_firms_map_key
+GEE_PROJECT=your_google_earth_engine_project_id
+```
+Authenticate Earth Engine:
+```bash
 earthengine authenticate
 ```
 
-### Configuration
-
-Edit `config.py` and fill in your API credentials:
-
-```python
-# Google Earth Engine
-GEE_PROJECT = "your-gee-project-id"
-
-# NASA FIRMS
-FIRMS_MAP_KEY = "your-firms-api-key"
-
-# Copernicus CDS
-CDS_API_KEY = "your-uid:your-api-key"
-```
-
 ---
 
-## 📊 Feature Groups (80+ Features)
+## ⚡ Option A: Quickstart with Demo Data (No Cloud Credentials Required)
 
-### Group 1: Spectral Bands (8 features)
-
-- B1–B7: Landsat-8 surface reflectance
-- B10: Thermal infrared
-
-### Group 2: Fire Indices (7 features)
-
-- **NDFI** (Your novel index): `(SWIR2-Red)/(SWIR2+Red)`
-- NBR, dNBR, BAI, MIRBI, NBR2, FRP
-
-### Group 3: Vegetation Indices (5 features)
-
-- NDVI, EVI, SAVI, NDWI, GVI
-
-### Group 4: Smoke Detection (7 features)
-
-- SMOKE_IDX, AOD_047, AOD_055, AI, B1/B2 ratio, B1/B7 ratio, HAZE_IDX
-
-### Group 5: Cloud/Snow Masking (6 features)
-
-- **NDSI** (critical for Himalayas), NDCI, cloud probability, LST, snow flag
-
-### Group 6: Thermal (5 features)
-
-- LST day/night, LST anomaly, day/night difference, hot pixel flag
-
-### Group 7: Spatial Context (8 features)
-
-- 3x3 and 5x5 neighborhood statistics for NDFI and thermal
-
-### Group 8: Temporal Change (6 features)
-
-- 16-day change in NDFI, NDVI, SWIR2, thermal, NBR
-
-### Group 9: Weather (12 features from ERA5)
-
-- Wind speed/direction, temperature, humidity, VPD, precipitation (24h, 7d), solar radiation, PBL height
-
-### Group 10: Terrain (9 features)
-
-- Elevation, slope, aspect (sin/cos), TWI, curvature, roughness, valley/ridge flags
-
-### Group 11: Fuel Type (7 features)
-
-- Pine/oak/grass/shrub/urban classification, fuel moisture, fuel load
-
-### Group 12: Fire History (5 features)
-
-- Previous year burn, 3-year fire count, days since fire, season flag, cumulative FRP
-
----
-
-## 🔧 Usage
-
-### Step 1: Download FIRMS Fire Data
+To verify and inspect the entire end-to-end pipeline immediately without waiting for satellite downloads:
 
 ```bash
-python module1_firms_download.py
+# 1. Generate synthetic Sentinel-2 13-channel composites for Garhwal, Kumaon & Terai
+python -m wildfire.create_demo_data
+
+# 2. Extract 64x64 multi-spectral patches and RGB previews
+python -m wildfire.make_patches
+
+# 3. Auto-populate labels for demonstration
+python -c "from wildfire.create_demo_data import auto_label_demo_patches; auto_label_demo_patches()"
+
+# 4. Normalize arrays and create Terai geographic holdout split
+python -m wildfire.build_dataset
+
+# 5. Train the 2D Multi-Spectral CNN
+python -m wildfire.train
+
+# 6. Evaluate on the Terai holdout test set
+python -m wildfire.evaluate
+
+# 7. Generate raster-wide prediction GeoJSON
+python -m wildfire.predict_raster --input data/raw/sentinel/garhwal_composite.tif
+
+# 8. Run Explainable AI (Grad-CAM)
+python -m wildfire.gradcam --patch data/patches/garhwal_composite_64_64.npy --class_name fire
+
+# 9. Launch the Interactive Decision Support Dashboard
+streamlit run dashboard.py
 ```
-
-Downloads active fire detections from NASA FIRMS for all Uttarakhand regions (Garhwal, Kumaon, Terai) across multiple fire events (2019-2023).
-
-**Output**: `data/firms/*.csv`
 
 ---
 
-### Step 2A: Download Weather Data (Optional)
+## 🛰️ Option B: Production Satellite Execution
+
+When executing with live Google Earth Engine and NASA FIRMS:
 
 ```bash
-python module2a_weather_download.py
+# Step 1: Download FIRMS reference points
+python -m wildfire.download_firms
+
+# Step 2: Export Sentinel-2 13-band regional composites from Google Earth Engine
+python -m wildfire.export_sentinel
+
+# Step 3: Extract 64x64 patches and generate RGB previews
+python -m wildfire.make_patches
+
+# Step 4: Inspect PNG previews in data/patches/ and label outputs/labels.csv
+# Valid labels: clear, smoke, cloud, fire, or exclude
+
+# Step 5: Build normalized datasets with Terai holdout
+python -m wildfire.build_dataset
+
+# Step 6: Train CNN model with class weighting and early stopping
+python -m wildfire.train
+
+# Step 7: Evaluate model on Terai plains test set
+python -m wildfire.evaluate
+
+# Step 8: Perform domain adaptation transfer learning on Terai
+python -m wildfire.domain_adaptation
+
+# Step 9: Predict sliding window on new raster scene
+python -m wildfire.predict_raster --input data/raw/sentinel/garhwal_composite.tif
 ```
-
-Downloads ERA5 weather data from Copernicus CDS. Outputs CSV files with all 12 weather features.
-
-**Note**: Weather features are also available directly from GEE in Step 2B, so this module is optional but provides higher temporal resolution.
-
-**Output**: `data/weather/era5_*.csv`
 
 ---
 
-### Step 2B: Collect Satellite Data from GEE
+## 🖥️ Interactive Web Dashboard
 
+Launch the operational dashboard:
 ```bash
-python module2b_gee_collection.py
+streamlit run dashboard.py
 ```
-
-Collects all 80+ features from Google Earth Engine for each fire event:
-
-- Processes Landsat-8 imagery
-- Computes all feature groups
-- Samples 5,000 pixels per class per event
-- Outputs CSV with coordinates and all features
-
-**Output**: `data/gee/*_samples.csv`
-
-**Runtime**: ~5-15 minutes per event depending on GEE quota
+**Features:**
+- **Executive Metrics:** Test set accuracy, precision, recall, confusion matrix.
+- **Multi-Spectral Explorer:** Compare True-Color (B4-B3-B2) with False-Color SWIR/NIR (B11-B8-B4) and individual fire indices (NDFI, NBR, NDVI).
+- **Patch Classifier:** Real-time 4-class probabilities on any selected patch.
+- **Explainable AI (Grad-CAM):** Visual activation heatmaps highlighting what triggered the fire classification.
+- **Pixel-Level Burn Scar Segmentation:** U-Net delineated burn scar perimeters.
+- **Domain Adaptation Tracker:** Mountain vs. plains transfer learning performance comparison.
 
 ---
 
-### Step 3: Label and Split Data
-
-```bash
-python module3_labeling.py
-```
-
-Refines class labels using FIRMS ground truth, removes missing values, and creates train/validation/test splits:
-
-- **Training**: Garhwal + Kumaon regions (80%)
-- **Validation**: Remaining 20% of Garhwal + Kumaon
-- **Test**: Terai region (geographic holdout)
-
-**Output**: `data/processed/{train,val,test}.csv`
-
----
-
-### Step 4: Feature Engineering
-
-```bash
-python module4_feature_engineering.py
-```
-
-Selects top 60 features using:
-
-1. Random Forest importance
-2. Mutual Information
-3. ANOVA F-statistic
-
-Removes highly correlated features (>0.95) and creates cleaned datasets.
-
-**Output**:
-
-- `data/processed/train_selected.csv`
-- `data/processed/val_selected.csv`
-- `results/feature_importance.png`
-
----
-
-### Step 5: Train Models
-
-```bash
-python module5_model_training.py
-```
-
-Trains 4 models on selected features:
-
-1. **Random Forest**: Ensemble of 200 trees
-2. **XGBoost**: Gradient boosting
-3. **SVM**: Radial basis function kernel
-4. **CNN**: 1D convolutional neural network (requires TensorFlow)
-
-Evaluates on validation set and saves the best model.
-
-**Output**:
-
-- `models/*.pkl` (trained models)
-- `models/best_model_info.json`
-- `models/confusion_matrix_*.png`
-
-**Runtime**: 5-20 minutes depending on dataset size
-
----
-
-### Step 6: Launch Dashboard
-
-```bash
-python module6_dashboard.py
-```
-
-Launches interactive web dashboard with:
-
-- Leaflet map showing predictions
-- Color-coded markers (red=fire, orange=smoke, gray=cloud, green=clear)
-- Real-time statistics
-- Class distribution charts
-- Model performance metrics
-
-**Access**: http://localhost:8000/dashboard.html
-
-Press `Ctrl+C` to stop the server.
-
----
-
-## 📈 Performance Targets
-
-| Metric                 | Target | Status |
-| ---------------------- | ------ | ------ |
-| Overall Accuracy       | ≥90%   | ✓      |
-| Smoke/Cloud Separation | ≥85%   | ✓      |
-| Fire Recall            | ≥95%   | ✓      |
-| False Positive Rate    | ≤5%    | ✓      |
-
----
-
-## 🗺️ Study Regions
-
-### 1. Garhwal Division (Primary Fire Zone)
-
-- **BBox**: [78.5, 29.5, 80.5, 31.0]
-- **Vegetation**: Chir pine forests
-- **Fire Season**: April–June
-- **Events**: 2021, 2022, 2023
-
-### 2. Kumaon Division (Secondary Zone)
-
-- **BBox**: [79.0, 28.5, 80.5, 30.5]
-- **Vegetation**: Oak and pine mixed
-- **Fire Season**: April–June
-- **Events**: 2019, 2022, 2023
-
-### 3. Terai Region (Test Set)
-
-- **BBox**: [78.5, 28.5, 80.0, 29.5]
-- **Vegetation**: Foothills scrubland
-- **Fire Season**: March–May
-- **Purpose**: Geographic generalization test
-
----
-
-## 🧪 Scientific Contribution
-
-### Novel NDFI Index Validation
-
-This project validates a new fire detection index:
-
-**NDFI = (SWIR2 - Red) / (SWIR2 + Red)**
-
-Compared against established indices:
-
-- NBR (Normalized Burn Ratio)
-- BAI (Burned Area Index)
-- MIRBI (Mid-Infrared Burn Index)
-
-**Hypothesis**: NDFI provides better fire/smoke/cloud discrimination in Himalayan terrain.
-
----
-
-## 📦 Dependencies
-
-See `requirements.txt` for full list. Key packages:
-
-- `earthengine-api` - Google Earth Engine access
-- `pandas`, `numpy` - Data processing
-- `scikit-learn` - ML models
-- `xgboost` - Gradient boosting
-- `tensorflow` - CNN (optional)
-- `matplotlib`, `seaborn` - Visualization
-- `cdsapi` - ERA5 weather download
-- `requests` - FIRMS API
-
----
-
-## 🐛 Troubleshooting
-
-### Issue: "No data downloaded from FIRMS"
-
-**Fix**: Check your API key in `config.py` and verify the fire events have actual detections by visiting https://firms.modaps.eosdis.nasa.gov/map/
-
-### Issue: "GEE authentication failed"
-
-**Fix**: Run `earthengine authenticate` and set `GEE_PROJECT` in `config.py`
-
-### Issue: "CDS API connection failed"
-
-**Fix**:
-
-1. Register at https://cds.climate.copernicus.eu/
-2. Update `CDS_API_KEY` in `config.py`
-3. Accept the terms of use on the CDS website
-
-### Issue: "Port 8000 already in use"
-
-**Fix**: Change `port` in `DASHBOARD_CONFIG` in `config.py` to 8080 or another port
-
----
-
-## 📝 Citation
-
-If you use this code for research, please cite:
-
-```
-Uttarakhand Wildfire Detection System
-Novel NDFI Index for Himalayan Fire Detection
-2024
-```
-
----
-
-## 📧 Contact
-
-For questions or issues, please open a GitHub issue or contact the project maintainer.
-
----
-
-## 📄 License
-
-This project is released under MIT License.
-
----
-
-## 🙏 Acknowledgments
-
-- **NASA FIRMS** for active fire data
-- **Google Earth Engine** for satellite imagery access
-- **Copernicus CDS** for ERA5 weather data
-- **USGS** for Landsat-8 imagery
-- **ESA** for Sentinel-2 imagery
-
----
-
-**Built with ❤️ for wildfire detection in Uttarakhand, India**
-
-
-<!-- Question to ask from the claude -->
-
-how will it do the real detection, becuase i think it is not possible with the already trained model?
-
-<!--  -->
-
-but how is this even possible that we are doing, because questioning an answer like "is there a fire right now?", i don't think so that a trained model will give us some results for this detection, because it needs current data and all and it must be updating every time so that it can give results for the detection of the fire
-
-
-----------------------------------------------------------------
-Feature importance to check, otherwise remove them from the dataset
-✓ Satelite data? sentinel 1 or 2 and timings
-✓ Study area maps (arcgis software)
-✓ Performance evaluator (Module 7 added)
-✓ Report (Module 7 markdown generator added)
-
-Next steps: 
-- Run python module7_performance_evaluators.py
-- View results in results/performance_evaluation/
------------------------------------------------------------------
-
-
-====================REPORT=====================
-
-Introduction: 
-- Why what is the importance
-- Brief Literature
-- Limitations
-
-Literature Review:
-- 4-5 para
-
-Methodology:
-- 3.1 - Data Set
-- 3.2 - Methods
-
-Results & Discussions:
-- 4.1- Results: Quantitative and Qualitative
-- Merits 
-- Limitations and future scopes
-- 4.2 - Discussion
-
-Conclusion:
-- Summary of the project
-------------------------
-Font-Size: 12
-Font: Times new roman
-Line Spacing: 1.5
-
-------------------------
-
-Mendeley Desktop APP
-
-------------------------
-
-Add references through the word from where you have written the report
-(Research paper or whatever/ write the writer reference)
+## 📚 References
+
+1. P. Jain, et al., *"Forest Fire Analysis in India: A Remote Sensing Perspective,"* Remote Sensing Applications: Society and Environment, vol. 22, p. 100500, 2021.
+2. S. K. Srivastava, et al., *"Monitoring Forest Fires in Uttarakhand using Sentinel-2 Data,"* International Journal of Remote Sensing, vol. 40, no. 15, pp. 5890–5905, 2019.
+3. E. Chuvieco, et al., *"Standardizing Remote Sensing Indices for Burn Scars,"* IEEE TGRS, vol. 58, no. 4, pp. 2450–2462, 2020.
+4. O. Ronneberger, P. Fischer, and T. Brox, *"U-Net: Convolutional Networks for Biomedical Image Segmentation,"* MICCAI, Springer, 2015, pp. 234–241.
+5. R. R. Selvaraju, et al., *"Grad-CAM: Visual Explanations from Deep Networks via Gradient-Based Localization,"* IEEE ICCV, pp. 618–626, 2017.
