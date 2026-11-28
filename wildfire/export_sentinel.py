@@ -8,22 +8,10 @@ from .config import GEE_PROJECT, REGIONS, START_DATE, END_DATE, RASTERS, BANDS
 
 def init_ee():
     try:
-        import json
-        from pathlib import Path
-        sa_candidates = [
-            Path(__file__).resolve().parents[1] / 'service_account.json',
-            Path.home() / 'Downloads' / 'imdai-516108-e8aa4e48821f.json'
-        ]
-        sa_path = next((p for p in sa_candidates if p.exists()), None)
-        if sa_path:
-            with open(sa_path) as f:
-                data = json.load(f)
-            creds = ee.ServiceAccountCredentials(data['client_email'], str(sa_path))
-            ee.Initialize(creds, project=GEE_PROJECT or data.get('project_id', ''))
-            return
         ee.Initialize(project=GEE_PROJECT) if GEE_PROJECT else ee.Initialize()
+        print(f"Initialized Earth Engine with project: {GEE_PROJECT}")
     except Exception as exc:
-        raise RuntimeError(f'Earth Engine initialization error: {exc}') from exc
+        raise RuntimeError(f"Earth Engine initialization error: {exc}") from exc
 
 
 def add_features(img):
@@ -36,32 +24,41 @@ def add_features(img):
     return x.addBands([ndfi, nbr, ndvi])
 
 
+# Representative wildfire focus centers for manageable multi-spectral downloads
+REGION_CENTERS = {
+    'garhwal': [78.85, 30.15],  # Pauri / Tehri Garhwal pine division
+    'kumaon': [79.55, 29.50],   # Almora / Nainital hill division
+    'terai': [79.15, 29.00]     # Terai plains / foothills buffer
+}
+
 def main():
     init_ee()
-    for name, bbox in REGIONS.items():
-        geom = ee.Geometry.Rectangle(bbox)
+    for name, center in REGION_CENTERS.items():
+        # Focus on representative ~18 km x 18 km fire division
+        geom = ee.Geometry.Rectangle([center[0]-0.08, center[1]-0.08, center[0]+0.08, center[1]+0.08])
         col = (
             ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
             .filterBounds(geom)
-            .filterDate(START_DATE, END_DATE)
-            .filter(ee.Filter.lte('CLOUDY_PIXEL_PERCENTAGE', 80))
+            .filterDate('2023-04-01', '2023-05-31')  # Peak pre-monsoon wildfire season
+            .filter(ee.Filter.lte('CLOUDY_PIXEL_PERCENTAGE', 30))
             .map(add_features)
         )
         count = col.size().getInfo()
-        print(name, 'candidate scenes:', count)
+        print(f"{name}: found {count} real Sentinel-2 candidate scenes in peak fire season.")
         if count == 0:
             continue
         image = col.median().clip(geom)
         out = RASTERS / f'{name}_composite.tif'
+        print(f"Downloading real 13-channel Sentinel-2 composite for {name}...")
         geemap.ee_export_image(
             image.select(BANDS + ['NDFI', 'NBR', 'NDVI']),
             filename=str(out),
-            scale=20,
+            scale=30,
             region=geom,
             crs='EPSG:32644',
             file_per_band=False
         )
-        print('Saved', out)
+        print(f"Successfully saved real satellite composite: {out}")
 
 
 if __name__ == '__main__':
