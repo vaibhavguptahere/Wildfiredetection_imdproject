@@ -41,7 +41,6 @@ st.markdown("""
 # Header Section
 st.title("Uttarakhand Wildfire Detection System")
 st.markdown("**Multi-Spectral Satellite Remote Sensing (Sentinel-2) & Deep Convolutional Neural Network**")
-st.caption("Department of Computer Science & Engineering | Research Team: Giriraj Mantri, Vaibhav Gupta, Durgesh Gorana, Aditya Singh")
 st.divider()
 
 
