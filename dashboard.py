@@ -21,7 +21,6 @@ from wildfire.make_patches import preview
 
 st.set_page_config(
     page_title="Uttarakhand Wildfire Detection System",
-    page_icon="🛰️",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
