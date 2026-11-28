@@ -11,7 +11,7 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
     frames = []
     for name, (w, s, e, n) in REGIONS.items():
-        url = f'https://firms.modaps.eosdis.nasa.gov/api/area/csv/{FIRMS_MAP_KEY}/VIIRS_SNPP_NRT/{w},{s},{e},{n}/10'
+        url = f'https://firms.modaps.eosdis.nasa.gov/api/area/csv/{FIRMS_MAP_KEY}/VIIRS_SNPP_NRT/{w},{s},{e},{n}/5'
         r = requests.get(url, timeout=60)
         r.raise_for_status()
         path = folder / f'{name}_latest.csv'

@@ -8,9 +8,22 @@ from .config import GEE_PROJECT, REGIONS, START_DATE, END_DATE, RASTERS, BANDS
 
 def init_ee():
     try:
+        import json
+        from pathlib import Path
+        sa_candidates = [
+            Path(__file__).resolve().parents[1] / 'service_account.json',
+            Path.home() / 'Downloads' / 'imdai-516108-e8aa4e48821f.json'
+        ]
+        sa_path = next((p for p in sa_candidates if p.exists()), None)
+        if sa_path:
+            with open(sa_path) as f:
+                data = json.load(f)
+            creds = ee.ServiceAccountCredentials(data['client_email'], str(sa_path))
+            ee.Initialize(creds, project=GEE_PROJECT or data.get('project_id', ''))
+            return
         ee.Initialize(project=GEE_PROJECT) if GEE_PROJECT else ee.Initialize()
     except Exception as exc:
-        raise RuntimeError('Run `earthengine authenticate`, set GEE_PROJECT in .env, and enable the project.') from exc
+        raise RuntimeError(f'Earth Engine initialization error: {exc}') from exc
 
 
 def add_features(img):
