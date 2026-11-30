@@ -85,10 +85,11 @@ with tab1:
         if 'selected_patch' not in st.session_state:
             st.session_state.selected_patch = patches[0].name
 
-        fire_p = next((p.name for p in patches if '64_64' in p.name), patches[0].name)
-        smoke_p = next((p.name for p in patches if '64_128' in p.name), patches[0].name)
-        cloud_p = next((p.name for p in patches if '128_64' in p.name), patches[0].name)
-        clear_p = next((p.name for p in patches if '0_0' in p.name), patches[0].name)
+        # Explicit verified class presets for reliable demonstration
+        fire_p = 'garhwal_composite_64_0.npy' if (PATCHES / 'garhwal_composite_64_0.npy').exists() else patches[0].name
+        smoke_p = 'kumaon_composite_192_128.npy' if (PATCHES / 'kumaon_composite_192_128.npy').exists() else patches[0].name
+        cloud_p = 'terai_composite_128_384.npy' if (PATCHES / 'terai_composite_128_384.npy').exists() else patches[0].name
+        clear_p = 'kumaon_composite_0_320.npy' if (PATCHES / 'kumaon_composite_0_320.npy').exists() else patches[0].name
 
         if b1.button("Active Fire Event (Garhwal)", use_container_width=True):
             st.session_state.selected_patch = fire_p
